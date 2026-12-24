@@ -1,11 +1,13 @@
 package health_test
 
 import (
-	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
+
+	"encoding/json"
+	"time"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/soroworks/soroprobe/internal/health"
@@ -841,6 +843,8 @@ func TestStatusOK(t *testing.T) {
 	assert.False(t, health.StatusCritical.OK())
 	assert.False(t, health.StatusExpired.OK())
 	assert.False(t, health.StatusMissing.OK())
+	assert.False(t, health.Status("INVALID").OK())
+	assert.False(t, health.Status("").OK())
 }
 
 func TestTTLMarshalsAndUnmarshals(t *testing.T) {
@@ -865,4 +869,44 @@ func TestTTLMarshalsAndUnmarshals(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &decoded))
 
 	assert.Equal(t, original, decoded)
+}
+
+func TestOnExpiryEdgeCases(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		durability health.Durability
+		want       string
+	}{
+		{
+			name:       "persistent durability",
+			durability: health.DurabilityPersistent,
+			want:       "archived and restorable",
+		},
+		{
+			name:       "temporary durability",
+			durability: health.DurabilityTemporary,
+			want:       "deleted permanently and not restorable",
+		},
+		{
+			name:       "empty durability string",
+			durability: health.Durability(""),
+			want:       "archived and restorable",
+		},
+		{
+			name:       "arbitrary unknown durability string",
+			durability: health.Durability("unknown-kind"),
+			want:       "archived and restorable",
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := tt.durability.OnExpiry()
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
